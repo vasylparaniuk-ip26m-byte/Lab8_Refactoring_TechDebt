@@ -30,8 +30,8 @@ namespace LegacyLab8.Store
 
     public class StoreOrderManager
     {
-        private readonly List<Dictionary<string, object>> _products = new();
-        private readonly List<Dictionary<string, object>> _orders = new();
+        private readonly List<ProductItem> _products = new();
+        private readonly List<OrderItem> _orders = new();
         private readonly List<string> _auditLog = new();
         private int _nextProductId = 1;
         private int _nextOrderId = 1;
@@ -56,7 +56,7 @@ namespace LegacyLab8.Store
             return product.Id;
         }
 
-        public Dictionary<string, object>? GetProduct(int id)
+        public ProductItem? GetProduct(int id)
         {
             return FindActiveProduct(id);
         }

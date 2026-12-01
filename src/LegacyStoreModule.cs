@@ -15,17 +15,9 @@ namespace LegacyLab8.Store
         private double _defaultTaxRate = 0.20;
         private string _currency = "UAH";
 
-        // --- CRUD для товарів (з дублюванням валідації та логування) ---
         public int CreateProduct(string name, double price, int stock, string category)
         {
-            if (string.IsNullOrWhiteSpace(name) || name.Length < 2)
-                throw new ArgumentException("Invalid product name");
-            if (price <= 0 || double.IsNaN(price) || double.IsInfinity(price))
-                throw new ArgumentException("Invalid product price");
-            if (stock < 0)
-                throw new ArgumentException("Invalid product stock");
-            if (string.IsNullOrWhiteSpace(category))
-                category = "General";
+            var (normalizedName, normalizedCategory) = ValidateAndNormalizeProduct(name, price, stock, category);
 
             var product = new Dictionary<string, object>
             {
@@ -64,22 +56,13 @@ namespace LegacyLab8.Store
             }
             if (target == null) return false;
 
-            // Duplicate validation logic (повторює перевірки з CreateProduct)
-            if (string.IsNullOrWhiteSpace(name) || name.Length < 2)
-                throw new ArgumentException("Invalid product name");
-            if (price <= 0 || double.IsNaN(price) || double.IsInfinity(price))
-                throw new ArgumentException("Invalid product price");
-            if (stock < 0)
-                throw new ArgumentException("Invalid product stock");
-            if (string.IsNullOrWhiteSpace(category))
-                category = "General";
+            var (normalizedName, normalizedCategory) = ValidateAndNormalizeProduct(name, price, stock, category);
 
             target["Name"] = name.Trim();
             target["Price"] = price;
             target["Stock"] = stock;
             target["Category"] = category.Trim();
 
-            // Duplicate audit log formatting
             _auditLog.Add($"{DateTime.UtcNow:O} | UPDATE_PRODUCT | Id={target["Id"]} | Name={target["Name"]} | Price={price}");
             return true;
         }
@@ -91,14 +74,13 @@ namespace LegacyLab8.Store
                 if ((int)p["Id"] == id && (bool)p["Active"])
                 {
                     p["Active"] = false;
-                    _auditLog.Add($"{DateTime.UtcNow:O} | DELETE_PRODUCT | Id={id} | Name={p["Name"]} | Price={p["Price"]}");
+                    LogAudit("DELETE_PRODUCT", $"Id={id} | Name={p["Name"]} | Price={p["Price"]}");
                     return true;
                 }
             }
             return false;
         }
 
-        // --- LONG METHOD: обробка замовлення, знижки, податки, склад, статус і звіт в одному методі ---
         public string ProcessOrder(
             string customerName,
             string customerTier,
@@ -225,7 +207,7 @@ namespace LegacyLab8.Store
                 ["Status"] = "CONFIRMED"
             };
             _orders.Add(orderRecord);
-            _auditLog.Add($"{DateTime.UtcNow:O} | CREATE_ORDER | OrderId={orderId} | Total={grandTotal:F2}");
+            LogAudit("CREATE_ORDER", $"OrderId={orderId} | Total={grandTotal:F2}");
 
             var sb = new StringBuilder();
             sb.AppendLine($"ORDER #{orderId} | STATUS: CONFIRMED");
@@ -240,7 +222,6 @@ namespace LegacyLab8.Store
             return sb.ToString();
         }
 
-        // Duplicate revenue calculation (повторює логіку підрахунку сум і податків)
         public double CalculateTotalRevenueWithTax(bool includeUnconfirmed)
         {
             double total = 0;
@@ -269,6 +250,24 @@ namespace LegacyLab8.Store
             sb.AppendLine($"Audit entries: {_auditLog.Count}");
             sb.AppendLine($"Revenue (confirmed): {CalculateTotalRevenueWithTax(false).ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
             return sb.ToString();
+        }
+        
+        private (string Name, string Category) ValidateAndNormalizeProduct(string name, double price, int stock, string category)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 2)
+                throw new ArgumentException("Invalid product name");
+            if (price <= 0 || double.IsNaN(price) || double.IsInfinity(price))
+                throw new ArgumentException("Invalid product price");
+            if (stock < 0)
+                throw new ArgumentException("Invalid product stock");
+
+            string normalizedCategory = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim();
+            return (name.Trim(), normalizedCategory);
+        }
+
+        private void LogAudit(string action, string details)
+        {
+            _auditLog.Add($"{DateTime.UtcNow:O} | {action} | {details}");
         }
     }
 }

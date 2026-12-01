@@ -110,7 +110,7 @@ namespace LegacyLab8.Store
 
             double deliveryFee = CalculateDeliveryFee(afterDiscount, expressDelivery);
             double taxAmount = CalculateTaxAmount(afterDiscount, deliveryFee, isCorporate);
-            double grandTotal = afterDiscount + deliveryFee + taxAmount;
+            double grandTotal = CalculateOrderTotalWithTax(subtotal, discountAmount, deliveryFee, isCorporate);
 
             int orderId = _nextOrderId++;
             var orderRecord = new Dictionary<string, object>
@@ -152,9 +152,7 @@ namespace LegacyLab8.Store
                 double subtotal = (double)order["Subtotal"];
                 double discountAmount = (double)order["DiscountAmount"];
                 double deliveryFee = (double)order["DeliveryFee"];
-                double afterDiscount = subtotal - discountAmount;
-                double taxAmount = (afterDiscount + deliveryFee) * _defaultTaxRate;
-                total += afterDiscount + deliveryFee + taxAmount;
+                total += CalculateOrderTotalWithTax(subtotal, discountAmount, deliveryFee, isCorporate: false);
             }
             return total;
         }
@@ -275,6 +273,13 @@ namespace LegacyLab8.Store
         {
             double taxRate = isCorporate ? _defaultTaxRate * 0.8 : _defaultTaxRate;
             return (afterDiscount + deliveryFee) * taxRate;
+        }
+
+        private double CalculateOrderTotalWithTax(double subtotal, double discountAmount, double deliveryFee, bool isCorporate)
+        {
+            double afterDiscount = subtotal - discountAmount;
+            double taxAmount = CalculateTaxAmount(afterDiscount, deliveryFee, isCorporate);
+            return afterDiscount + deliveryFee + taxAmount;
         }
     }
 }

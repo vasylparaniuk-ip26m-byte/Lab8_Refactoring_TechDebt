@@ -5,6 +5,29 @@ using System.Text;
 
 namespace LegacyLab8.Store
 {
+    public sealed class ProductItem
+    {
+        public int Id { get; init; }
+        public string Name { get; set; } = string.Empty;
+        public double Price { get; set; }
+        public int Stock { get; set; }
+        public string Category { get; set; } = "General";
+        public bool IsActive { get; set; } = true;
+    }
+
+    public sealed class OrderItem
+    {
+        public int Id { get; init; }
+        public string CustomerName { get; init; } = string.Empty;
+        public string CustomerTier { get; init; } = "STANDARD";
+        public double Subtotal { get; init; }
+        public double DiscountAmount { get; init; }
+        public double DeliveryFee { get; init; }
+        public double TaxAmount { get; init; }
+        public double Total { get; init; }
+        public string Status { get; init; } = "CONFIRMED";
+    }
+
     public class StoreOrderManager
     {
         private readonly List<Dictionary<string, object>> _products = new();
@@ -19,18 +42,18 @@ namespace LegacyLab8.Store
         {
             var (normalizedName, normalizedCategory) = ValidateAndNormalizeProduct(name, price, stock, category);
 
-            var product = new Dictionary<string, object>
+            var product = new ProductItem
             {
-                ["Id"] = _nextProductId++,
-                ["Name"] = name.Trim(),
-                ["Price"] = price,
-                ["Stock"] = stock,
-                ["Category"] = category.Trim(),
-                ["Active"] = true
+                Id = _nextProductId++,
+                Name = normalizedName,
+                Price = price,
+                Stock = stock,
+                Category = normalizedCategory,
+                IsActive = true
             };
             _products.Add(product);
             _auditLog.Add($"{DateTime.UtcNow:O} | CREATE_PRODUCT | Id={product["Id"]} | Name={product["Name"]} | Price={price}");
-            return (int)product["Id"];
+            return product.Id;
         }
 
         public Dictionary<string, object>? GetProduct(int id)
@@ -45,12 +68,12 @@ namespace LegacyLab8.Store
 
             var (normalizedName, normalizedCategory) = ValidateAndNormalizeProduct(name, price, stock, category);
 
-            target["Name"] = name.Trim();
-            target["Price"] = price;
-            target["Stock"] = stock;
-            target["Category"] = category.Trim();
+            target.Name = normalizedName;
+            target.Price = price;
+            target.Stock = stock;
+            target.Category = normalizedCategory;
 
-            _auditLog.Add($"{DateTime.UtcNow:O} | UPDATE_PRODUCT | Id={target["Id"]} | Name={target["Name"]} | Price={price}");
+            LogAudit("UPDATE_PRODUCT", $"Id={target.Id} | Name={target.Name} | Price={price}");
             return true;
         }
 
@@ -59,7 +82,7 @@ namespace LegacyLab8.Store
             var target = FindActiveProduct(id);
             if (target == null) return false;
 
-            target["Active"] = false;
+            target.IsActive = false;
             LogAudit("DELETE_PRODUCT", $"Id={id} | Name={target["Name"]} | Price={target["Price"]}");
             return true;
         }
@@ -90,18 +113,18 @@ namespace LegacyLab8.Store
                 if (item.Quantity <= 0)
                     throw new ArgumentException($"Invalid quantity for product {item.ProductId}");
 
-                int currentStock = (int)found["Stock"];
+                int currentStock = found.Stock;
                 if (currentStock < item.Quantity)
-                    throw new InvalidOperationException($"Insufficient stock for product {found["Name"]}");
+                    throw new InvalidOperationException($"Insufficient stock for product {found.Name}");
 
-                double unitPrice = (double)found["Price"];
-                string category = (string)found["Category"];
+                double unitPrice = found.Price;
+                string category = found.Category;
                 double lineTotal = ApplyCategoryDiscount(unitPrice * item.Quantity, category, item.Quantity);
 
-                found["Stock"] = currentStock - item.Quantity;
+                found.Stock = currentStock - item.Quantity;
                 subtotal += lineTotal;
                 totalUnits += item.Quantity;
-                lineSummaries.Add($"- {found["Name"]} x{item.Quantity} = {lineTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+                lineSummaries.Add($"- {found.Name} x{item.Quantity} = {lineTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
             }
 
             double discountRate = CalculateTotalDiscountRate(subtotal, totalUnits, customerTier, promoCode);
@@ -113,17 +136,17 @@ namespace LegacyLab8.Store
             double grandTotal = CalculateOrderTotalWithTax(subtotal, discountAmount, deliveryFee, isCorporate);
 
             int orderId = _nextOrderId++;
-            var orderRecord = new Dictionary<string, object>
+            var orderRecord = new OrderItem
             {
-                ["Id"] = orderId,
-                ["CustomerName"] = customerName.Trim(),
-                ["CustomerTier"] = customerTier ?? "STANDARD",
-                ["Subtotal"] = subtotal,
-                ["DiscountAmount"] = discountAmount,
-                ["DeliveryFee"] = deliveryFee,
-                ["TaxAmount"] = taxAmount,
-                ["Total"] = grandTotal,
-                ["Status"] = "CONFIRMED"
+                Id = orderId,
+                CustomerName = customerName.Trim(),
+                CustomerTier = customerTier ?? "STANDARD",
+                Subtotal = subtotal,
+                DiscountAmount = discountAmount,
+                DeliveryFee = deliveryFee,
+                TaxAmount = taxAmount,
+                Total = grandTotal,
+                Status = "CONFIRMED"
             };
             _orders.Add(orderRecord);
             LogAudit("CREATE_ORDER", $"OrderId={orderId} | Total={grandTotal:F2}");
@@ -146,13 +169,10 @@ namespace LegacyLab8.Store
             foreach (var order in _orders)
             {
                 string status = (string)order["Status"];
-                if (!includeUnconfirmed && status != "CONFIRMED")
+                if (!includeUnconfirmed && order.Status != "CONFIRMED")
                     continue;
 
-                double subtotal = (double)order["Subtotal"];
-                double discountAmount = (double)order["DiscountAmount"];
-                double deliveryFee = (double)order["DeliveryFee"];
-                total += CalculateOrderTotalWithTax(subtotal, discountAmount, deliveryFee, isCorporate: false);
+                total += CalculateOrderTotalWithTax(order.Subtotal, order.DiscountAmount, order.DeliveryFee, isCorporate: false);
             }
             return total;
         }
@@ -190,7 +210,7 @@ namespace LegacyLab8.Store
         {
             foreach (var p in _products)
             {
-                if ((int)p["Id"] == id && (bool)p["Active"])
+                if (p.Id == id && p.IsActive)
                     return p;
             }
             return null;

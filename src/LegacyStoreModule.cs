@@ -104,55 +104,12 @@ namespace LegacyLab8.Store
                 lineSummaries.Add($"- {found["Name"]} x{item.Quantity} = {lineTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
             }
 
-            double discountRate = 0.0;
-            if (!string.IsNullOrWhiteSpace(customerTier))
-            {
-                switch (customerTier.ToUpperInvariant())
-                {
-                    case "VIP":
-                        discountRate += subtotal > 5000 ? 0.15 : 0.10;
-                        break;
-                    case "GOLD":
-                        discountRate += subtotal > 3000 ? 0.10 : 0.05;
-                        break;
-                    case "SILVER":
-                        discountRate += totalUnits >= 5 ? 0.05 : 0.02;
-                        break;
-                    default:
-                        discountRate += 0.0;
-                        break;
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(promoCode))
-            {
-                string code = promoCode.Trim().ToUpperInvariant();
-                if (code == "SAVE10" && subtotal >= 1000)
-                    discountRate += 0.10;
-                else if (code == "WELCOME5")
-                    discountRate += 0.05;
-                else if (code == "BIGORDER20" && subtotal >= 10000)
-                    discountRate += 0.20;
-            }
-
-            if (discountRate > 0.35)
-                discountRate = 0.35;
-
+            double discountRate = CalculateTotalDiscountRate(subtotal, totalUnits, customerTier, promoCode);
             double discountAmount = subtotal * discountRate;
             double afterDiscount = subtotal - discountAmount;
 
-            double deliveryFee = 0.0;
-            if (expressDelivery)
-            {
-                deliveryFee = afterDiscount >= 5000 ? 0.0 : 150.0;
-            }
-            else
-            {
-                deliveryFee = afterDiscount >= 2000 ? 0.0 : 70.0;
-            }
-
-            double taxRate = isCorporate ? _defaultTaxRate * 0.8 : _defaultTaxRate;
-            double taxAmount = (afterDiscount + deliveryFee) * taxRate;
+            double deliveryFee = CalculateDeliveryFee(afterDiscount, expressDelivery);
+            double taxAmount = CalculateTaxAmount(afterDiscount, deliveryFee, isCorporate);
             double grandTotal = afterDiscount + deliveryFee + taxAmount;
 
             int orderId = _nextOrderId++;
@@ -276,6 +233,48 @@ namespace LegacyLab8.Store
             sb.AppendLine($"Tax: {taxAmount.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
             sb.AppendLine($"TOTAL: {grandTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
             return sb.ToString();
+        }
+        private static double CalculateTotalDiscountRate(double subtotal, int totalUnits, string? customerTier, string? promoCode)
+        {
+            double rate = 0.0;
+
+            if (!string.IsNullOrWhiteSpace(customerTier))
+            {
+                rate += customerTier.Trim().ToUpperInvariant() switch
+                {
+                    "VIP" => subtotal > 5000 ? 0.15 : 0.10,
+                    "GOLD" => subtotal > 3000 ? 0.10 : 0.05,
+                    "SILVER" => totalUnits >= 5 ? 0.05 : 0.02,
+                    _ => 0.0
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(promoCode))
+            {
+                rate += promoCode.Trim().ToUpperInvariant() switch
+                {
+                    "SAVE10" when subtotal >= 1000 => 0.10,
+                    "WELCOME5" => 0.05,
+                    "BIGORDER20" when subtotal >= 10000 => 0.20,
+                    _ => 0.0
+                };
+            }
+
+            return Math.Min(rate, 0.35);
+        }
+
+        private static double CalculateDeliveryFee(double afterDiscount, bool expressDelivery)
+        {
+            if (expressDelivery)
+                return afterDiscount >= 5000 ? 0.0 : 150.0;
+
+            return afterDiscount >= 2000 ? 0.0 : 70.0;
+        }
+
+        private double CalculateTaxAmount(double afterDiscount, double deliveryFee, bool isCorporate)
+        {
+            double taxRate = isCorporate ? _defaultTaxRate * 0.8 : _defaultTaxRate;
+            return (afterDiscount + deliveryFee) * taxRate;
         }
     }
 }

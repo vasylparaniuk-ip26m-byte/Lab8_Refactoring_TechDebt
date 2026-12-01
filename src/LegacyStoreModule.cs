@@ -35,25 +35,12 @@ namespace LegacyLab8.Store
 
         public Dictionary<string, object>? GetProduct(int id)
         {
-            foreach (var p in _products)
-            {
-                if ((int)p["Id"] == id && (bool)p["Active"])
-                    return p;
-            }
-            return null;
+            return FindActiveProduct(id);
         }
 
         public bool UpdateProduct(int id, string name, double price, int stock, string category)
         {
-            Dictionary<string, object>? target = null;
-            foreach (var p in _products)
-            {
-                if ((int)p["Id"] == id && (bool)p["Active"])
-                {
-                    target = p;
-                    break;
-                }
-            }
+            var target = FindActiveProduct(id);
             if (target == null) return false;
 
             var (normalizedName, normalizedCategory) = ValidateAndNormalizeProduct(name, price, stock, category);
@@ -69,16 +56,12 @@ namespace LegacyLab8.Store
 
         public bool DeleteProduct(int id)
         {
-            foreach (var p in _products)
-            {
-                if ((int)p["Id"] == id && (bool)p["Active"])
-                {
-                    p["Active"] = false;
-                    LogAudit("DELETE_PRODUCT", $"Id={id} | Name={p["Name"]} | Price={p["Price"]}");
-                    return true;
-                }
-            }
-            return false;
+            var target = FindActiveProduct(id);
+            if (target == null) return false;
+
+            target["Active"] = false;
+            LogAudit("DELETE_PRODUCT", $"Id={id} | Name={target["Name"]} | Price={target["Price"]}");
+            return true;
         }
 
         public string ProcessOrder(
@@ -100,15 +83,7 @@ namespace LegacyLab8.Store
 
             foreach (var item in items)
             {
-                Dictionary<string, object>? found = null;
-                foreach (var p in _products)
-                {
-                    if ((int)p["Id"] == item.ProductId && (bool)p["Active"])
-                    {
-                        found = p;
-                        break;
-                    }
-                }
+                var found = FindActiveProduct(item.ProductId);
 
                 if (found == null)
                     throw new InvalidOperationException($"Product {item.ProductId} not found");
@@ -268,6 +243,16 @@ namespace LegacyLab8.Store
         private void LogAudit(string action, string details)
         {
             _auditLog.Add($"{DateTime.UtcNow:O} | {action} | {details}");
+        }
+
+        private Dictionary<string, object>? FindActiveProduct(int id)
+        {
+            foreach (var p in _products)
+            {
+                if ((int)p["Id"] == id && (bool)p["Active"])
+                    return p;
+            }
+            return null;
         }
     }
 }

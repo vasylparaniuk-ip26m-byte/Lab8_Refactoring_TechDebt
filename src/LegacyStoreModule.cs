@@ -96,20 +96,7 @@ namespace LegacyLab8.Store
 
                 double unitPrice = (double)found["Price"];
                 string category = (string)found["Category"];
-                double lineTotal = unitPrice * item.Quantity;
-
-                if (category.Equals("Electronics", StringComparison.OrdinalIgnoreCase) && item.Quantity >= 3)
-                {
-                    lineTotal *= 0.92;
-                }
-                else if (category.Equals("Books", StringComparison.OrdinalIgnoreCase) && item.Quantity >= 5)
-                {
-                    lineTotal *= 0.90;
-                }
-                else if (category.Equals("Food", StringComparison.OrdinalIgnoreCase) && item.Quantity >= 10)
-                {
-                    lineTotal *= 0.95;
-                }
+                double lineTotal = ApplyCategoryDiscount(unitPrice * item.Quantity, category, item.Quantity);
 
                 found["Stock"] = currentStock - item.Quantity;
                 subtotal += lineTotal;
@@ -184,17 +171,16 @@ namespace LegacyLab8.Store
             _orders.Add(orderRecord);
             LogAudit("CREATE_ORDER", $"OrderId={orderId} | Total={grandTotal:F2}");
 
-            var sb = new StringBuilder();
-            sb.AppendLine($"ORDER #{orderId} | STATUS: CONFIRMED");
-            sb.AppendLine($"Customer: {customerName.Trim()} ({(string.IsNullOrWhiteSpace(customerTier) ? "STANDARD" : customerTier)})");
-            foreach (var line in lineSummaries)
-                sb.AppendLine(line);
-            sb.AppendLine($"Subtotal: {subtotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
-            sb.AppendLine($"Discount: -{discountAmount.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
-            sb.AppendLine($"Delivery: {deliveryFee.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
-            sb.AppendLine($"Tax: {taxAmount.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
-            sb.AppendLine($"TOTAL: {grandTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
-            return sb.ToString();
+            return FormatOrderReceipt(
+                    orderId,
+                    customerName.Trim(),
+                    customerTier,
+                    lineSummaries,
+                    subtotal,
+                    discountAmount,
+                    deliveryFee,
+                    taxAmount,
+                    grandTotal);
         }
 
         public double CalculateTotalRevenueWithTax(bool includeUnconfirmed)
@@ -253,6 +239,43 @@ namespace LegacyLab8.Store
                     return p;
             }
             return null;
+        }
+
+        private static double ApplyCategoryDiscount(double baseAmount, string category, int quantity)
+        {
+            if (category.Equals("Electronics", StringComparison.OrdinalIgnoreCase) && quantity >= 3)
+                return baseAmount * 0.92;
+            if (category.Equals("Books", StringComparison.OrdinalIgnoreCase) && quantity >= 5)
+                return baseAmount * 0.90;
+            if (category.Equals("Food", StringComparison.OrdinalIgnoreCase) && quantity >= 10)
+                return baseAmount * 0.95;
+
+            return baseAmount;
+        }
+
+        private string FormatOrderReceipt(
+            int orderId,
+            string customerName,
+            string customerTier,
+            List<string> lineSummaries,
+            double subtotal,
+            double discountAmount,
+            double deliveryFee,
+            double taxAmount,
+            double grandTotal)
+        {
+            string tierLabel = string.IsNullOrWhiteSpace(customerTier) ? "STANDARD" : customerTier;
+            var sb = new StringBuilder();
+            sb.AppendLine($"ORDER #{orderId} | STATUS: CONFIRMED");
+            sb.AppendLine($"Customer: {customerName} ({tierLabel})");
+            foreach (var line in lineSummaries)
+                sb.AppendLine(line);
+            sb.AppendLine($"Subtotal: {subtotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+            sb.AppendLine($"Discount: -{discountAmount.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+            sb.AppendLine($"Delivery: {deliveryFee.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+            sb.AppendLine($"Tax: {taxAmount.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+            sb.AppendLine($"TOTAL: {grandTotal.ToString("F2", CultureInfo.InvariantCulture)} {_currency}");
+            return sb.ToString();
         }
     }
 }
